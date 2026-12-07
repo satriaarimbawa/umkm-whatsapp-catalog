@@ -1,0 +1,368 @@
+@extends('layouts.app')
+
+@section('title', 'Panel Admin UMKM — Sari Dharma')
+@section('body_class', 'bg-slate-50 text-slate-800 min-h-screen')
+
+@php
+    $storeSettings = $settings ?? [
+        'store_name' => 'Sari Dharma',
+        'tagline' => 'Dupa & Sarana Sembahyang Hindu',
+        'whatsapp_number' => '6281234567890',
+        'address' => 'Denpasar, Bali',
+        'opening_hours' => '07.00 – 21.00 WITA',
+        'is_open' => true,
+    ];
+    $categoryList = $categories ?? [
+        ['id' => 1, 'name' => 'Dupa & Kemenyan'],
+        ['id' => 2, 'name' => 'Bokor & Dulang'],
+        ['id' => 3, 'name' => 'Pelengkap Sembahyang'],
+    ];
+    $productList = $products ?? [
+        ['id' => 1, 'category_id' => 1, 'category_name' => 'Dupa & Kemenyan', 'name' => 'Dupa Harum Cendana', 'unit' => '1 Bal (800g)', 'variant_label' => 'Aroma Cendana Asli', 'price' => 60000, 'stock_status' => 'ready', 'icon' => '🪔', 'description' => 'Dupa batang abu dingin, wangi tahan lama.'],
+        ['id' => 2, 'category_id' => 2, 'category_name' => 'Bokor & Dulang', 'name' => 'Bokor Kuningan Ukir Bali', 'unit' => 'Diameter 25 cm', 'variant_label' => 'Ukuran Sedang', 'price' => 185000, 'stock_status' => 'ready', 'icon' => '🥣', 'description' => 'Bahan kuningan tebal dengan ukiran khas Bali.'],
+        ['id' => 3, 'category_id' => 2, 'category_name' => 'Bokor & Dulang', 'name' => 'Dulang Fiber Ukir Emas', 'unit' => 'Diameter 35 cm', 'variant_label' => 'Motif Bali Klasik', 'price' => 140000, 'stock_status' => 'preorder', 'icon' => '🍽️', 'description' => 'Ringan namun kokoh untuk banten.'],
+    ];
+    $orderList = $orders ?? [];
+@endphp
+
+@section('content')
+<div x-data="adminApp(@js($storeSettings), @js($categoryList), @js($productList), @js($orderList))" class="max-w-4xl mx-auto px-4 py-5 pb-14">
+    {{-- Topbar --}}
+    <header class="bg-white border border-slate-200 rounded-2xl p-4 mb-4 flex flex-wrap justify-between items-center gap-3">
+        <div>
+            <h1 class="text-base font-bold text-terracotta">Panel Admin UMKM — Sari Dharma</h1>
+            <p class="text-xs text-slate-500">Frontend siap dihubungkan ke Controller & Model Laravel saat Live</p>
+        </div>
+        <div class="flex flex-wrap gap-2 items-center">
+            <a href="{{ url('/katalog') }}" target="_blank" class="px-3 py-2 rounded-xl border border-slate-200 text-xs font-semibold text-slate-700 hover:bg-slate-50">Lihat Katalog ↗</a>
+            <button type="button" @click="openModal()" class="px-3.5 py-2 rounded-xl bg-terracotta text-white text-xs font-bold">+ Tambah Produk</button>
+            <form method="POST" action="{{ url('/admin/logout') }}">
+                @csrf
+                <button type="submit" class="px-3 py-2 rounded-xl border border-slate-200 text-xs font-semibold text-slate-600 hover:bg-slate-50">Keluar</button>
+            </form>
+        </div>
+    </header>
+
+    @if (session('status'))
+        <div class="bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs font-semibold rounded-xl px-4 py-3 mb-4">
+            {{ session('status') }}
+        </div>
+    @endif
+
+    @if ($errors->any())
+        <div class="bg-red-50 border border-red-200 text-red-700 text-xs rounded-xl px-4 py-3 mb-4">
+            {{ $errors->first() }}
+        </div>
+    @endif
+
+    {{-- Stats --}}
+    <section class="grid grid-cols-2 sm:grid-cols-5 gap-3 mb-4">
+        <div class="bg-white border border-slate-200 rounded-xl p-3.5">
+            <span class="text-xs text-slate-500">Total Produk</span>
+            <strong class="block text-xl mt-0.5" x-text="products.length"></strong>
+        </div>
+        <div class="bg-white border border-slate-200 rounded-xl p-3.5">
+            <span class="text-xs text-slate-500">Ready</span>
+            <strong class="block text-xl mt-0.5 text-green-700" x-text="countByStatus('ready')"></strong>
+        </div>
+        <div class="bg-white border border-slate-200 rounded-xl p-3.5">
+            <span class="text-xs text-slate-500">Pre-Order</span>
+            <strong class="block text-xl mt-0.5 text-amber-600" x-text="countByStatus('preorder')"></strong>
+        </div>
+        <div class="bg-white border border-slate-200 rounded-xl p-3.5">
+            <span class="text-xs text-slate-500">Habis</span>
+            <strong class="block text-xl mt-0.5 text-red-700" x-text="countByStatus('out_of_stock')"></strong>
+        </div>
+        <div class="bg-amber-50 border border-amber-200 rounded-xl p-3.5 col-span-2 sm:col-span-1">
+            <span class="text-xs text-amber-800 font-semibold">Perlu Restok (ROP)</span>
+            <strong class="block text-xl mt-0.5 text-amber-900" x-text="countRopAlerts()"></strong>
+        </div>
+    </section>
+
+    {{-- Tabs --}}
+    <div class="flex gap-2 mb-4 flex-wrap">
+        <button type="button" @click="tab = 'products'" :class="tab === 'products' ? 'bg-terracotta text-white border-terracotta' : 'bg-white text-slate-700 border-slate-200'" class="px-4 py-2 rounded-xl border text-xs font-bold">Produk & Stok</button>
+        <button type="button" @click="tab = 'categories'" :class="tab === 'categories' ? 'bg-terracotta text-white border-terracotta' : 'bg-white text-slate-700 border-slate-200'" class="px-4 py-2 rounded-xl border text-xs font-bold">Kategori</button>
+        <button type="button" @click="tab = 'settings'" :class="tab === 'settings' ? 'bg-terracotta text-white border-terracotta' : 'bg-white text-slate-700 border-slate-200'" class="px-4 py-2 rounded-xl border text-xs font-bold">Pengaturan Toko</button>
+        <button type="button" @click="tab = 'orders'" :class="tab === 'orders' ? 'bg-terracotta text-white border-terracotta' : 'bg-white text-slate-700 border-slate-200'" class="px-4 py-2 rounded-xl border text-xs font-bold">Riwayat Order WA</button>
+    </div>
+
+    {{-- Tab Produk & 1-Klik Toggle Stok --}}
+    <section x-show="tab === 'products'" class="bg-white border border-slate-200 rounded-2xl p-4 divide-y divide-slate-100">
+        <template x-for="p in products" :key="p.id">
+            <div class="py-3 first:pt-0 last:pb-0 flex flex-wrap justify-between items-center gap-3">
+                <div class="min-w-[220px] flex-1">
+                    <div class="flex items-center gap-2 flex-wrap">
+                        <span class="font-bold text-sm text-slate-800" x-text="(p.icon || '🪔') + ' ' + p.name"></span>
+                        <span
+                            x-show="Number(p.stock_qty ?? 0) <= Number(p.rop_limit ?? 0)"
+                            class="text-[10.5px] font-bold px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 border border-amber-300"
+                        >
+                            Perlu Restok (ROP)
+                        </span>
+                    </div>
+                    <div class="text-xs text-slate-500 mt-0.5" x-text="p.category_name + ' • ' + p.unit + ' • ' + formatRp(p.price) + ' • Stok: ' + (p.stock_qty ?? 0) + ' (ROP: ' + (p.rop_limit ?? 5) + ')'"></div>
+                </div>
+
+                <div class="flex gap-1">
+                    <button type="button" @click="toggleStock(p, 'ready')" :class="p.stock_status === 'ready' ? 'bg-green-100 text-green-800 border-green-700' : 'bg-slate-50 text-slate-500 border-slate-200'" class="px-2.5 py-1 rounded-lg border text-[11px] font-bold">Ready</button>
+                    <button type="button" @click="toggleStock(p, 'preorder')" :class="p.stock_status === 'preorder' ? 'bg-amber-100 text-amber-800 border-amber-600' : 'bg-slate-50 text-slate-500 border-slate-200'" class="px-2.5 py-1 rounded-lg border text-[11px] font-bold">PO</button>
+                    <button type="button" @click="toggleStock(p, 'out_of_stock')" :class="p.stock_status === 'out_of_stock' ? 'bg-red-100 text-red-800 border-red-700' : 'bg-slate-50 text-slate-500 border-slate-200'" class="px-2.5 py-1 rounded-lg border text-[11px] font-bold">Habis</button>
+                </div>
+
+                <div class="flex gap-1.5">
+                    <button type="button" @click="openModal(p)" class="px-3 py-1.5 rounded-lg border border-slate-200 text-xs font-semibold text-slate-700">Edit</button>
+                    <button type="button" @click="removeProduct(p.id)" class="px-3 py-1.5 rounded-lg bg-red-50 border border-red-200 text-xs font-semibold text-red-700">Hapus</button>
+                </div>
+            </div>
+        </template>
+    </section>
+
+    {{-- Tab Kategori --}}
+    <section x-cloak x-show="tab === 'categories'" class="bg-white border border-slate-200 rounded-2xl p-4 space-y-4">
+        <form method="POST" action="{{ url('/admin/categories') }}" class="flex flex-wrap gap-2 items-end text-xs border-b border-slate-100 pb-4">
+            @csrf
+            <div class="flex-1 min-w-[180px]">
+                <label class="block font-semibold text-slate-600 mb-1">Nama Kategori Baru</label>
+                <input type="text" name="name" placeholder="Contoh: Paket Hari Raya" required class="w-full px-3 py-2 border border-slate-300 rounded-xl text-sm">
+            </div>
+            <div class="w-28">
+                <label class="block font-semibold text-slate-600 mb-1">Urutan</label>
+                <input type="number" name="sort_order" value="4" min="0" class="w-full px-3 py-2 border border-slate-300 rounded-xl text-sm">
+            </div>
+            <button type="submit" class="px-4 py-2.5 rounded-xl bg-terracotta text-white font-bold text-xs">+ Tambah Kategori</button>
+        </form>
+
+        <div class="divide-y divide-slate-100">
+            <template x-for="c in categories" :key="c.id">
+                <div class="py-2.5 flex flex-wrap justify-between items-center gap-2 text-sm">
+                    <div>
+                        <strong x-text="c.name"></strong>
+                        <span class="text-xs text-slate-500 ml-2" x-text="'(Urutan: ' + (c.sort_order ?? 0) + ')'"></span>
+                    </div>
+                    <button type="button" @click="removeCategory(c.id)" class="px-3 py-1 rounded-lg bg-red-50 border border-red-200 text-xs font-semibold text-red-700">Hapus</button>
+                </div>
+            </template>
+        </div>
+    </section>
+
+    {{-- Tab Pengaturan Toko --}}
+    <section x-cloak x-show="tab === 'settings'" class="bg-white border border-slate-200 rounded-2xl p-4">
+        <form method="POST" action="{{ url('/admin/settings') }}" class="space-y-3 text-xs">
+            @csrf
+            <div>
+                <label class="block font-semibold text-slate-600 mb-1">Nama Toko</label>
+                <input type="text" name="store_name" x-model="settings.store_name" class="w-full px-3 py-2 border border-slate-300 rounded-xl text-sm">
+            </div>
+            <div>
+                <label class="block font-semibold text-slate-600 mb-1">Tagline</label>
+                <input type="text" name="tagline" x-model="settings.tagline" class="w-full px-3 py-2 border border-slate-300 rounded-xl text-sm">
+            </div>
+            <div>
+                <label class="block font-semibold text-slate-600 mb-1">Nomor WhatsApp Tujuan Order (awalan 62)</label>
+                <input type="text" name="whatsapp_number" x-model="settings.whatsapp_number" class="w-full px-3 py-2 border border-slate-300 rounded-xl text-sm">
+            </div>
+            <div>
+                <label class="block font-semibold text-slate-600 mb-1">Alamat / Area</label>
+                <input type="text" name="address" x-model="settings.address" class="w-full px-3 py-2 border border-slate-300 rounded-xl text-sm">
+            </div>
+            <div>
+                <label class="block font-semibold text-slate-600 mb-1">Jam Buka</label>
+                <input type="text" name="opening_hours" x-model="settings.opening_hours" class="w-full px-3 py-2 border border-slate-300 rounded-xl text-sm">
+            </div>
+            <div>
+                <label class="block font-semibold text-slate-600 mb-1">Status Toko</label>
+                <select name="is_open" x-model="settings.is_open" class="w-full px-3 py-2 border border-slate-300 rounded-xl text-sm bg-white">
+                    <option value="1">Buka Hari Ini</option>
+                    <option value="0">Tutup Sementara</option>
+                </select>
+            </div>
+            <button type="submit" class="px-4 py-2.5 rounded-xl bg-terracotta text-white font-bold text-xs">Simpan Pengaturan</button>
+        </form>
+    </section>
+
+    {{-- Tab Riwayat Order WA --}}
+    <section x-cloak x-show="tab === 'orders'" class="bg-white border border-slate-200 rounded-2xl p-4">
+        <template x-if="orders.length === 0">
+            <p class="text-xs text-slate-500">Belum ada riwayat order tercatat. Sambungkan endpoint <code>POST /api/orders</code> di backend Laravel untuk mencatat pesanan.</p>
+        </template>
+        <div class="space-y-3">
+            <template x-for="o in orders" :key="o.id">
+                <div class="border border-slate-200 rounded-xl p-3 text-xs">
+                    <div class="flex justify-between font-bold">
+                        <span x-text="'#' + o.id + ' — ' + o.customer_name"></span>
+                        <span class="text-terracotta" x-text="formatRp(o.total_amount)"></span>
+                    </div>
+                    <p class="text-slate-500 mt-1" x-text="o.delivery_method + ' (' + (o.address || '-') + ')'"></p>
+                </div>
+            </template>
+        </div>
+    </section>
+
+    {{-- Modal Tambah / Edit Produk --}}
+    <div x-cloak x-show="modalOpen" class="fixed inset-0 bg-black/50 flex items-center justify-center p-4 z-50" @click.self="modalOpen = false">
+        <div class="bg-white rounded-2xl w-full max-w-md p-5 max-h-[90vh] overflow-y-auto">
+            <h3 class="text-base font-bold mb-3" x-text="form.id ? 'Edit Produk' : 'Tambah Produk Baru'"></h3>
+            <form :action="form.id ? '/admin/products/' + form.id : '/admin/products'" method="POST" enctype="multipart/form-data" class="space-y-3 text-xs">
+                @csrf
+                <template x-if="form.id">
+                    <input type="hidden" name="_method" value="PUT">
+                </template>
+                <div>
+                    <label class="block font-semibold text-slate-600 mb-1">Kategori</label>
+                    <select name="category_id" x-model="form.category_id" class="w-full px-3 py-2 border border-slate-300 rounded-xl text-sm bg-white">
+                        <template x-for="c in categories" :key="c.id">
+                            <option :value="c.id" x-text="c.name"></option>
+                        </template>
+                    </select>
+                </div>
+                <div>
+                    <label class="block font-semibold text-slate-600 mb-1">Nama Produk</label>
+                    <input type="text" name="name" x-model="form.name" required class="w-full px-3 py-2 border border-slate-300 rounded-xl text-sm">
+                </div>
+                <div class="grid grid-cols-2 gap-2">
+                    <div>
+                        <label class="block font-semibold text-slate-600 mb-1">Satuan</label>
+                        <input type="text" name="unit" x-model="form.unit" placeholder="1 Bal (800g)" required class="w-full px-3 py-2 border border-slate-300 rounded-xl text-sm">
+                    </div>
+                    <div>
+                        <label class="block font-semibold text-slate-600 mb-1">Harga (Rp)</label>
+                        <input type="number" name="price" x-model="form.price" required class="w-full px-3 py-2 border border-slate-300 rounded-xl text-sm">
+                    </div>
+                </div>
+                <div>
+                    <label class="block font-semibold text-slate-600 mb-1">Label Varian (Opsional)</label>
+                    <input type="text" name="variant_label" x-model="form.variant_label" placeholder="Aroma Cendana" class="w-full px-3 py-2 border border-slate-300 rounded-xl text-sm">
+                </div>
+                <div class="grid grid-cols-2 gap-2">
+                    <div>
+                        <label class="block font-semibold text-slate-600 mb-1">Status Stok</label>
+                        <select name="stock_status" x-model="form.stock_status" class="w-full px-3 py-2 border border-slate-300 rounded-xl text-sm bg-white">
+                            <option value="ready">Ready</option>
+                            <option value="preorder">Pre-Order</option>
+                            <option value="out_of_stock">Habis</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label class="block font-semibold text-slate-600 mb-1">Ikon Emoji</label>
+                        <input type="text" name="icon" x-model="form.icon" class="w-full px-3 py-2 border border-slate-300 rounded-xl text-sm">
+                    </div>
+                </div>
+                <div>
+                    <label class="block font-semibold text-slate-600 mb-1">Foto Produk (Opsional, maks 2MB)</label>
+                    <input type="file" name="image" accept="image/*" class="w-full text-xs">
+                </div>
+                <div class="grid grid-cols-2 gap-2">
+                    <div>
+                        <label class="block font-semibold text-slate-600 mb-1">Jumlah Stok Saat Ini</label>
+                        <input type="number" name="stock_qty" x-model="form.stock_qty" min="0" class="w-full px-3 py-2 border border-slate-300 rounded-xl text-sm">
+                    </div>
+                    <div>
+                        <label class="block font-semibold text-slate-600 mb-1">Batas ROP (Restok)</label>
+                        <input type="number" name="rop_limit" x-model="form.rop_limit" min="0" class="w-full px-3 py-2 border border-slate-300 rounded-xl text-sm">
+                    </div>
+                </div>
+                <div>
+                    <label class="block font-semibold text-slate-600 mb-1">Deskripsi</label>
+                    <textarea name="description" rows="2" x-model="form.description" class="w-full px-3 py-2 border border-slate-300 rounded-xl text-sm"></textarea>
+                </div>
+                <div class="flex justify-end gap-2 pt-2">
+                    <button type="button" @click="modalOpen = false" class="px-4 py-2 rounded-xl border border-slate-200 font-semibold">Batal</button>
+                    <button type="submit" class="px-4 py-2 rounded-xl bg-terracotta text-white font-bold">Simpan</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+@endsection
+
+@push('scripts')
+<script>
+function adminApp(initialSettings, initialCategories, initialProducts, initialOrders) {
+    return {
+        tab: 'products',
+        settings: initialSettings,
+        categories: initialCategories,
+        products: initialProducts,
+        orders: initialOrders,
+        modalOpen: false,
+        form: { id: null, category_id: 1, name: '', unit: '', variant_label: '', price: 0, stock_status: 'ready', stock_qty: 20, rop_limit: 5, icon: '🪔', description: '' },
+
+        formatRp(n) {
+            return 'Rp' + Number(n || 0).toLocaleString('id-ID');
+        },
+
+        countByStatus(status) {
+            return this.products.filter((p) => p.stock_status === status).length;
+        },
+
+        countRopAlerts() {
+            return this.products.filter((p) => Number(p.stock_qty ?? 0) <= Number(p.rop_limit ?? 0)).length;
+        },
+
+        async removeCategory(id) {
+            if (!confirm('Hapus kategori ini?')) return;
+            const token = document.querySelector('meta[name="csrf-token"]')?.content;
+            const res = await fetch(`/admin/categories/${id}`, {
+                method: 'DELETE',
+                headers: { ...(token ? { 'X-CSRF-TOKEN': token } : {}) },
+            });
+            const data = await res.json();
+            if (!res.ok || !data.ok) {
+                alert(data.error || 'Gagal menghapus kategori.');
+                return;
+            }
+            this.categories = this.categories.filter((c) => c.id !== id);
+        },
+
+        async toggleStock(product, newStatus) {
+            product.stock_status = newStatus;
+            try {
+                const token = document.querySelector('meta[name="csrf-token"]')?.content;
+                await fetch(`/admin/products/${product.id}/stock`, {
+                    method: 'PATCH',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        ...(token ? { 'X-CSRF-TOKEN': token } : {}),
+                    },
+                    body: JSON.stringify({ stock_status: newStatus }),
+                });
+            } catch (_) {}
+        },
+
+        async removeProduct(id) {
+            if (!confirm('Hapus produk ini?')) return;
+            this.products = this.products.filter((p) => p.id !== id);
+            try {
+                const token = document.querySelector('meta[name="csrf-token"]')?.content;
+                await fetch(`/admin/products/${id}`, {
+                    method: 'DELETE',
+                    headers: { ...(token ? { 'X-CSRF-TOKEN': token } : {}) },
+                });
+            } catch (_) {}
+        },
+
+        openModal(product = null) {
+            if (product) {
+                this.form = { ...product };
+            } else {
+                this.form = {
+                    id: null,
+                    category_id: this.categories[0]?.id || 1,
+                    name: '',
+                    unit: '',
+                    variant_label: '',
+                    price: 0,
+                    stock_status: 'ready',
+                    stock_qty: 20,
+                    rop_limit: 5,
+                    icon: '🪔',
+                    description: '',
+                };
+            }
+            this.modalOpen = true;
+        },
+    };
+}
+</script>
+@endpush
