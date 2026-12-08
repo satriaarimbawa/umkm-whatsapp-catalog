@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Models\Category;
 use App\Models\OrderLog;
 use App\Models\Product;
+use App\Models\StockMovement;
 use App\Models\StoreSetting;
 
 class AdminController extends Controller
@@ -40,6 +41,22 @@ class AdminController extends Controller
 
         $orders = OrderLog::latest()->take(50)->get();
 
-        return view('admin.dashboard', compact('settings', 'categories', 'products', 'orders'));
+        $movements = StockMovement::with('product')
+            ->latest()
+            ->take(50)
+            ->get()
+            ->map(function ($m) {
+                return [
+                    'id' => $m->id,
+                    'product_name' => $m->product?->name ?? 'Produk dihapus',
+                    'type' => $m->type,
+                    'qty' => $m->qty,
+                    'balance_after' => $m->balance_after,
+                    'note' => $m->note,
+                    'created_at' => $m->created_at?->format('d M Y H:i'),
+                ];
+            });
+
+        return view('admin.dashboard', compact('settings', 'categories', 'products', 'orders', 'movements'));
     }
 }

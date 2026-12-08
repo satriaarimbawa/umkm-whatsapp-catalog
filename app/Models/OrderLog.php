@@ -13,6 +13,7 @@ class OrderLog extends Model
         'note',
         'items_json',
         'total_amount',
+        'status',
     ];
     protected $casts = [
         'items_json' => 'array',

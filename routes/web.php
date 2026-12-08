@@ -2,7 +2,10 @@
 
 use App\Http\Controllers\AdminCategoryController;
 use App\Http\Controllers\AdminController;
+use App\Http\Controllers\AdminInventoryController;
+use App\Http\Controllers\AdminOrderController;
 use App\Http\Controllers\AdminProductController;
+use App\Http\Controllers\AdminReportController;
 use App\Http\Controllers\AdminSettingController;
 use App\Http\Controllers\AuthController;
 use App\Http\Controllers\KatalogController;
@@ -38,6 +41,14 @@ Route::middleware('auth')->prefix('admin')->group(function () {
     Route::post('/categories', [AdminCategoryController::class, 'store']);
     Route::put('/categories/{id}', [AdminCategoryController::class, 'update']);
     Route::delete('/categories/{id}', [AdminCategoryController::class, 'destroy']);
+
+    Route::post('/orders/{id}/confirm', [AdminOrderController::class, 'confirm']);
+    Route::post('/orders/{id}/cancel', [AdminOrderController::class, 'cancel']);
+
+    Route::post('/inventory/adjust', [AdminInventoryController::class, 'adjust']);
+
+    Route::get('/reports', [AdminReportController::class, 'index']);
+    Route::get('/reports/export', [AdminReportController::class, 'exportCsv']);
 
     Route::post('/settings', [AdminSettingController::class, 'update']);
 });

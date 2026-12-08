@@ -32,6 +32,8 @@ Dilindungi autentikasi Laravel: kelola produk + upload foto, **1-klik toggle sta
   * **1-Klik Toggle Stok** (`PATCH /admin/products/{id}/stock`).
   * CRUD Produk + upload gambar (`storage/app/public/products`).
   * CRUD Kategori (`POST/PUT/DELETE /admin/categories`).
+  * **Inventory & Mutasi Stok:** Konfirmasi / batalkan order WA (potong stok otomatis saat dikonfirmasi), catat barang masuk/keluar/opname, dan riwayat mutasi stok (`stock_movements`).
+  * **Laporan Daily / Weekly / Monthly:** Grafik tren & top produk (*Chart.js*), analisis rata-rata keluar/hari & saran ROP, **Export CSV**, serta **Cetak Fisik / Save PDF** (`@media print`).
   * Pengaturan Toko (nama, tagline, nomor WA tujuan order, alamat, jam buka, status buka/tutup).
   * Riwayat Order WhatsApp (50 transaksi terakhir).
 

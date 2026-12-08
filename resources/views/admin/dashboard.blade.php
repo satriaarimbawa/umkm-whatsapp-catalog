@@ -3,6 +3,18 @@
 @section('title', 'Panel Admin UMKM — Sari Dharma')
 @section('body_class', 'bg-slate-50 text-slate-800 min-h-screen')
 
+@push('head')
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.3/dist/chart.umd.min.js"></script>
+<style>
+    @media print {
+        body { background: #fff !important; }
+        .no-print { display: none !important; }
+        .print-only { display: block !important; }
+        .print-clean { border: none !important; box-shadow: none !important; padding: 0 !important; }
+    }
+</style>
+@endpush
+
 @php
     $storeSettings = $settings ?? [
         'store_name' => 'Sari Dharma',
@@ -23,12 +35,13 @@
         ['id' => 3, 'category_id' => 2, 'category_name' => 'Bokor & Dulang', 'name' => 'Dulang Fiber Ukir Emas', 'unit' => 'Diameter 35 cm', 'variant_label' => 'Motif Bali Klasik', 'price' => 140000, 'stock_status' => 'preorder', 'icon' => '🍽️', 'description' => 'Ringan namun kokoh untuk banten.'],
     ];
     $orderList = $orders ?? [];
+    $movementList = $movements ?? [];
 @endphp
 
 @section('content')
-<div x-data="adminApp(@js($storeSettings), @js($categoryList), @js($productList), @js($orderList))" class="max-w-4xl mx-auto px-4 py-5 pb-14">
+<div x-data="adminApp(@js($storeSettings), @js($categoryList), @js($productList), @js($orderList), @js($movementList))" class="max-w-4xl mx-auto px-4 py-5 pb-14">
     {{-- Topbar --}}
-    <header class="bg-white border border-slate-200 rounded-2xl p-4 mb-4 flex flex-wrap justify-between items-center gap-3">
+    <header class="no-print bg-white border border-slate-200 rounded-2xl p-4 mb-4 flex flex-wrap justify-between items-center gap-3">
         <div>
             <h1 class="text-base font-bold text-terracotta">Panel Admin UMKM — Sari Dharma</h1>
             <p class="text-xs text-slate-500">Frontend siap dihubungkan ke Controller & Model Laravel saat Live</p>
@@ -56,7 +69,7 @@
     @endif
 
     {{-- Stats --}}
-    <section class="grid grid-cols-2 sm:grid-cols-5 gap-3 mb-4">
+    <section class="no-print grid grid-cols-2 sm:grid-cols-5 gap-3 mb-4">
         <div class="bg-white border border-slate-200 rounded-xl p-3.5">
             <span class="text-xs text-slate-500">Total Produk</span>
             <strong class="block text-xl mt-0.5" x-text="products.length"></strong>
@@ -80,9 +93,11 @@
     </section>
 
     {{-- Tabs --}}
-    <div class="flex gap-2 mb-4 flex-wrap">
+    <div class="no-print flex gap-2 mb-4 flex-wrap">
         <button type="button" @click="tab = 'products'" :class="tab === 'products' ? 'bg-terracotta text-white border-terracotta' : 'bg-white text-slate-700 border-slate-200'" class="px-4 py-2 rounded-xl border text-xs font-bold">Produk & Stok</button>
         <button type="button" @click="tab = 'categories'" :class="tab === 'categories' ? 'bg-terracotta text-white border-terracotta' : 'bg-white text-slate-700 border-slate-200'" class="px-4 py-2 rounded-xl border text-xs font-bold">Kategori</button>
+        <button type="button" @click="tab = 'inventory'" :class="tab === 'inventory' ? 'bg-terracotta text-white border-terracotta' : 'bg-white text-slate-700 border-slate-200'" class="px-4 py-2 rounded-xl border text-xs font-bold">Inventory & Mutasi</button>
+        <button type="button" @click="tab = 'reports'; loadReport()" :class="tab === 'reports' ? 'bg-terracotta text-white border-terracotta' : 'bg-white text-slate-700 border-slate-200'" class="px-4 py-2 rounded-xl border text-xs font-bold">Laporan & Grafik</button>
         <button type="button" @click="tab = 'settings'" :class="tab === 'settings' ? 'bg-terracotta text-white border-terracotta' : 'bg-white text-slate-700 border-slate-200'" class="px-4 py-2 rounded-xl border text-xs font-bold">Pengaturan Toko</button>
         <button type="button" @click="tab = 'orders'" :class="tab === 'orders' ? 'bg-terracotta text-white border-terracotta' : 'bg-white text-slate-700 border-slate-200'" class="px-4 py-2 rounded-xl border text-xs font-bold">Riwayat Order WA</button>
     </div>
@@ -181,6 +196,66 @@
         </form>
     </section>
 
+    {{-- Tab Inventory & Mutasi Stok --}}
+    <section x-cloak x-show="tab === 'inventory'" class="bg-white border border-slate-200 rounded-2xl p-4 space-y-4">
+        <form method="POST" action="{{ url('/admin/inventory/adjust') }}" class="grid grid-cols-1 sm:grid-cols-12 gap-2.5 items-end text-xs border-b border-slate-100 pb-4">
+            @csrf
+            <div class="sm:col-span-4">
+                <label class="block font-semibold text-slate-600 mb-1">Pilih Produk</label>
+                <select name="product_id" class="w-full px-3 py-2 border border-slate-300 rounded-xl text-sm bg-white" required>
+                    <template x-for="p in products" :key="p.id">
+                        <option :value="p.id" x-text="p.name + ' (Stok: ' + (p.stock_qty ?? 0) + ')'"></option>
+                    </template>
+                </select>
+            </div>
+            <div class="sm:col-span-3">
+                <label class="block font-semibold text-slate-600 mb-1">Jenis Mutasi</label>
+                <select name="type" class="w-full px-3 py-2 border border-slate-300 rounded-xl text-sm bg-white">
+                    <option value="in">Barang Masuk (+)</option>
+                    <option value="out">Barang Keluar (-)</option>
+                    <option value="adjustment">Set Stock Opname (=)</option>
+                </select>
+            </div>
+            <div class="sm:col-span-2">
+                <label class="block font-semibold text-slate-600 mb-1">Jumlah</label>
+                <input type="number" name="qty" value="5" min="0" required class="w-full px-3 py-2 border border-slate-300 rounded-xl text-sm">
+            </div>
+            <div class="sm:col-span-3">
+                <label class="block font-semibold text-slate-600 mb-1">Catatan</label>
+                <input type="text" name="note" placeholder="Restok supplier / opname" class="w-full px-3 py-2 border border-slate-300 rounded-xl text-sm">
+            </div>
+            <div class="sm:col-span-12 flex justify-end">
+                <button type="submit" class="px-4 py-2 rounded-xl bg-terracotta text-white font-bold text-xs">Simpan Mutasi Stok</button>
+            </div>
+        </form>
+
+        <div>
+            <h3 class="text-xs font-bold text-slate-500 uppercase tracking-wider mb-2">Riwayat Mutasi Stok Terbaru</h3>
+            <template x-if="movements.length === 0">
+                <p class="text-xs text-slate-500">Belum ada mutasi stok tercatat. Gunakan form di atas atau konfirmasi order WA untuk mencatat mutasi otomatis.</p>
+            </template>
+            <div class="divide-y divide-slate-100">
+                <template x-for="m in movements" :key="m.id">
+                    <div class="py-2.5 flex flex-wrap justify-between items-center gap-2 text-xs">
+                        <div>
+                            <strong class="text-slate-800" x-text="m.product_name"></strong>
+                            <span class="text-slate-500 ml-1" x-text="'• ' + (m.note || '-')"></span>
+                            <div class="text-[11px] text-slate-400" x-text="m.created_at"></div>
+                        </div>
+                        <div class="flex items-center gap-2">
+                            <span
+                                class="px-2 py-0.5 rounded-full font-bold text-[11px]"
+                                :class="m.type === 'in' ? 'bg-green-100 text-green-800' : (m.type === 'out' ? 'bg-red-100 text-red-800' : 'bg-amber-100 text-amber-800')"
+                                x-text="m.type === 'in' ? '+' + m.qty + ' Masuk' : (m.type === 'out' ? '-' + m.qty + ' Keluar' : 'Set = ' + m.qty)"
+                            ></span>
+                            <span class="text-slate-600 font-semibold" x-text="'Sisa: ' + m.balance_after"></span>
+                        </div>
+                    </div>
+                </template>
+            </div>
+        </div>
+    </section>
+
     {{-- Tab Riwayat Order WA --}}
     <section x-cloak x-show="tab === 'orders'" class="bg-white border border-slate-200 rounded-2xl p-4">
         <template x-if="orders.length === 0">
@@ -189,14 +264,153 @@
         <div class="space-y-3">
             <template x-for="o in orders" :key="o.id">
                 <div class="border border-slate-200 rounded-xl p-3 text-xs">
-                    <div class="flex justify-between font-bold">
-                        <span x-text="'#' + o.id + ' — ' + o.customer_name"></span>
-                        <span class="text-terracotta" x-text="formatRp(o.total_amount)"></span>
+                    <div class="flex justify-between items-center gap-2 flex-wrap">
+                        <div class="flex items-center gap-2">
+                            <strong class="text-sm" x-text="'#' + o.id + ' — ' + o.customer_name"></strong>
+                            <span
+                                class="px-2 py-0.5 rounded-full font-bold text-[10.5px]"
+                                :class="(o.status || 'pending') === 'confirmed' ? 'bg-green-100 text-green-800' : ((o.status || 'pending') === 'cancelled' ? 'bg-red-100 text-red-800' : 'bg-amber-100 text-amber-800')"
+                                x-text="(o.status || 'pending') === 'confirmed' ? 'Dikonfirmasi' : ((o.status || 'pending') === 'cancelled' ? 'Dibatalkan' : 'Pending WA')"
+                            ></span>
+                        </div>
+                        <strong class="text-terracotta text-sm" x-text="formatRp(o.total_amount)"></strong>
                     </div>
                     <p class="text-slate-500 mt-1" x-text="o.delivery_method + ' (' + (o.address || '-') + ')'"></p>
+                    <div x-show="(o.status || 'pending') === 'pending'" class="flex gap-2 mt-2.5">
+                        <button type="button" @click="processOrder(o, 'confirm')" class="px-3 py-1.5 rounded-lg bg-green-600 text-white font-bold text-[11px]">Konfirmasi (Potong Stok)</button>
+                        <button type="button" @click="processOrder(o, 'cancel')" class="px-3 py-1.5 rounded-lg bg-red-50 border border-red-200 text-red-700 font-semibold text-[11px]">Batalkan</button>
+                    </div>
                 </div>
             </template>
         </div>
+    </section>
+
+    {{-- Tab Laporan Daily / Weekly / Monthly + Grafik + Cetak --}}
+    <section x-cloak x-show="tab === 'reports'" class="print-clean bg-white border border-slate-200 rounded-2xl p-4 sm:p-5 space-y-5">
+        {{-- Kop Cetak Fisik (hanya muncul saat Print/PDF) --}}
+        <div class="hidden print-only border-b-2 border-slate-800 pb-3 mb-4">
+            <div class="flex justify-between items-end">
+                <div>
+                    <h2 class="text-lg font-bold text-slate-900" x-text="'LAPORAN STOK & ORDER — ' + (report?.store_name || settings.store_name)"></h2>
+                    <p class="text-xs text-slate-600" x-text="(settings.address || 'Denpasar, Bali') + ' • WhatsApp: ' + (settings.whatsapp_number || '-')"></p>
+                </div>
+                <div class="text-right text-xs">
+                    <div class="font-bold" x-text="report?.period_label || ''"></div>
+                    <div class="text-slate-600" x-text="report?.range_label || ''"></div>
+                </div>
+            </div>
+        </div>
+
+        {{-- Toolbar Filter & Cetak --}}
+        <div class="no-print flex flex-wrap justify-between items-center gap-3 border-b border-slate-100 pb-4">
+            <div class="flex gap-1.5 flex-wrap">
+                <button type="button" @click="loadReport('daily')" :class="reportPeriod === 'daily' ? 'bg-slate-800 text-white' : 'bg-slate-100 text-slate-700'" class="px-3.5 py-1.5 rounded-lg text-xs font-bold">Harian (Hari Ini)</button>
+                <button type="button" @click="loadReport('weekly')" :class="reportPeriod === 'weekly' ? 'bg-slate-800 text-white' : 'bg-slate-100 text-slate-700'" class="px-3.5 py-1.5 rounded-lg text-xs font-bold">Mingguan (7 Hari)</button>
+                <button type="button" @click="loadReport('monthly')" :class="reportPeriod === 'monthly' ? 'bg-slate-800 text-white' : 'bg-slate-100 text-slate-700'" class="px-3.5 py-1.5 rounded-lg text-xs font-bold">Bulanan (30 Hari)</button>
+            </div>
+
+            <div class="flex gap-2">
+                <a :href="'/admin/reports/export?period=' + reportPeriod" class="px-3.5 py-1.5 rounded-lg border border-slate-300 text-xs font-bold text-slate-700 hover:bg-slate-50">
+                    Export CSV ↓
+                </a>
+                <button type="button" @click="window.print()" class="px-3.5 py-1.5 rounded-lg bg-terracotta text-white text-xs font-bold">
+                    Cetak / Save PDF 🖨
+                </button>
+            </div>
+        </div>
+
+        <template x-if="report">
+            <div class="space-y-5">
+                {{-- Ringkasan Angka --}}
+                <div class="grid grid-cols-2 sm:grid-cols-4 gap-3">
+                    <div class="bg-slate-50 border border-slate-200 rounded-xl p-3">
+                        <span class="text-[11px] text-slate-500">Order Dikonfirmasi</span>
+                        <strong class="block text-lg mt-0.5" x-text="report.summary.confirmed_orders"></strong>
+                    </div>
+                    <div class="bg-slate-50 border border-slate-200 rounded-xl p-3">
+                        <span class="text-[11px] text-slate-500">Omzet Terkonfirmasi</span>
+                        <strong class="block text-lg mt-0.5 text-terracotta" x-text="formatRp(report.summary.confirmed_revenue)"></strong>
+                    </div>
+                    <div class="bg-emerald-50 border border-emerald-200 rounded-xl p-3">
+                        <span class="text-[11px] text-emerald-700">Total Barang Masuk</span>
+                        <strong class="block text-lg mt-0.5 text-emerald-800" x-text="'+' + report.summary.total_in"></strong>
+                    </div>
+                    <div class="bg-amber-50 border border-amber-200 rounded-xl p-3">
+                        <span class="text-[11px] text-amber-800">Total Barang Keluar</span>
+                        <strong class="block text-lg mt-0.5 text-amber-900" x-text="'-' + report.summary.total_out"></strong>
+                    </div>
+                </div>
+
+                {{-- 2 Grafik Chart.js --}}
+                <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                    <div class="border border-slate-200 rounded-xl p-3.5">
+                        <h3 class="text-xs font-bold text-slate-700 mb-2">Tren Barang Masuk vs Keluar</h3>
+                        <div class="h-52"><canvas id="trendChart"></canvas></div>
+                    </div>
+                    <div class="border border-slate-200 rounded-xl p-3.5">
+                        <h3 class="text-xs font-bold text-slate-700 mb-2">Top Produk Paling Laku (Keluar)</h3>
+                        <div class="h-52"><canvas id="topProductsChart"></canvas></div>
+                    </div>
+                </div>
+
+                {{-- Tabel Analisis Kebutuhan Stok & Saran ROP --}}
+                <div>
+                    <div class="flex justify-between items-center mb-2">
+                        <h3 class="text-xs font-bold text-slate-700 uppercase tracking-wider">Analisis Kebutuhan Stok &amp; Rekomendasi ROP</h3>
+                        <span class="text-[11px] text-slate-500" x-text="report.range_label"></span>
+                    </div>
+                    <div class="overflow-x-auto border border-slate-200 rounded-xl">
+                        <table class="w-full text-left text-xs">
+                            <thead class="bg-slate-100 text-slate-600">
+                                <tr>
+                                    <th class="px-3 py-2">Produk</th>
+                                    <th class="px-3 py-2 text-right">Stok</th>
+                                    <th class="px-3 py-2 text-right">Masuk</th>
+                                    <th class="px-3 py-2 text-right">Keluar</th>
+                                    <th class="px-3 py-2 text-right">Rata2/Hr</th>
+                                    <th class="px-3 py-2 text-right">ROP Kini</th>
+                                    <th class="px-3 py-2 text-right">Saran ROP</th>
+                                    <th class="px-3 py-2 text-center">Status</th>
+                                </tr>
+                            </thead>
+                            <tbody class="divide-y divide-slate-100">
+                                <template x-for="row in report.product_analysis" :key="row.id">
+                                    <tr>
+                                        <td class="px-3 py-2">
+                                            <strong class="text-slate-800" x-text="row.name"></strong>
+                                            <div class="text-[10.5px] text-slate-400" x-text="row.unit"></div>
+                                        </td>
+                                        <td class="px-3 py-2 text-right font-bold" x-text="row.stock_qty"></td>
+                                        <td class="px-3 py-2 text-right text-emerald-700" x-text="'+' + row.qty_in"></td>
+                                        <td class="px-3 py-2 text-right text-amber-800 font-semibold" x-text="row.qty_out"></td>
+                                        <td class="px-3 py-2 text-right" x-text="row.avg_daily_out"></td>
+                                        <td class="px-3 py-2 text-right" x-text="row.rop_limit"></td>
+                                        <td class="px-3 py-2 text-right font-bold text-terracotta" x-text="row.suggested_rop"></td>
+                                        <td class="px-3 py-2 text-center">
+                                            <span
+                                                class="px-2 py-0.5 rounded-full font-bold text-[10px]"
+                                                :class="row.needs_restock ? 'bg-amber-100 text-amber-800' : 'bg-green-100 text-green-800'"
+                                                x-text="row.needs_restock ? 'RESTOK' : 'AMAN'"
+                                            ></span>
+                                        </td>
+                                    </tr>
+                                </template>
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+
+                {{-- Kolom Tanda Tangan Cetak Fisik --}}
+                <div class="hidden print-only pt-8 flex justify-end">
+                    <div class="text-center text-xs w-52">
+                        <p>Denpasar, {{ date('d M Y') }}</p>
+                        <p class="font-semibold mt-1">Pemilik Toko</p>
+                        <div class="h-14"></div>
+                        <p class="border-t border-slate-400 pt-1 font-bold" x-text="report.store_name"></p>
+                    </div>
+                </div>
+            </div>
+        </template>
     </section>
 
     {{-- Modal Tambah / Edit Produk --}}
@@ -278,13 +492,18 @@
 
 @push('scripts')
 <script>
-function adminApp(initialSettings, initialCategories, initialProducts, initialOrders) {
+function adminApp(initialSettings, initialCategories, initialProducts, initialOrders, initialMovements = []) {
     return {
         tab: 'products',
         settings: initialSettings,
         categories: initialCategories,
         products: initialProducts,
         orders: initialOrders,
+        movements: initialMovements,
+        reportPeriod: 'weekly',
+        report: null,
+        trendChartInstance: null,
+        topChartInstance: null,
         modalOpen: false,
         form: { id: null, category_id: 1, name: '', unit: '', variant_label: '', price: 0, stock_status: 'ready', stock_qty: 20, rop_limit: 5, icon: '🪔', description: '' },
 
@@ -313,6 +532,82 @@ function adminApp(initialSettings, initialCategories, initialProducts, initialOr
                 return;
             }
             this.categories = this.categories.filter((c) => c.id !== id);
+        },
+
+        async processOrder(order, action) {
+            const token = document.querySelector('meta[name="csrf-token"]')?.content;
+            const res = await fetch(`/admin/orders/${order.id}/${action}`, {
+                method: 'POST',
+                headers: { ...(token ? { 'X-CSRF-TOKEN': token } : {}) },
+            });
+            const data = await res.json();
+            if (!res.ok || !data.ok) {
+                alert(data.error || 'Gagal memproses order.');
+                return;
+            }
+            window.location.reload();
+        },
+
+        async loadReport(period = null) {
+            if (period) this.reportPeriod = period;
+            const res = await fetch(`/admin/reports?period=${this.reportPeriod}`);
+            const data = await res.json();
+            if (!data.ok) return;
+            this.report = data;
+            this.$nextTick(() => this.renderCharts());
+        },
+
+        renderCharts() {
+            if (!this.report || typeof Chart === 'undefined') return;
+
+            const trendCtx = document.getElementById('trendChart');
+            if (trendCtx) {
+                if (this.trendChartInstance) this.trendChartInstance.destroy();
+                this.trendChartInstance = new Chart(trendCtx, {
+                    type: 'line',
+                    data: {
+                        labels: this.report.trend.labels,
+                        datasets: [
+                            {
+                                label: 'Masuk',
+                                data: this.report.trend.in_series,
+                                borderColor: '#15803D',
+                                backgroundColor: 'rgba(21,128,61,0.12)',
+                                tension: 0.3,
+                                fill: true,
+                            },
+                            {
+                                label: 'Keluar',
+                                data: this.report.trend.out_series,
+                                borderColor: '#9A3412',
+                                backgroundColor: 'rgba(154,52,18,0.12)',
+                                tension: 0.3,
+                                fill: true,
+                            },
+                        ],
+                    },
+                    options: { animation: false, responsive: true, maintainAspectRatio: false, plugins: { legend: { position: 'bottom' } } },
+                });
+            }
+
+            const topCtx = document.getElementById('topProductsChart');
+            if (topCtx) {
+                if (this.topChartInstance) this.topChartInstance.destroy();
+                const top5 = this.report.product_analysis.slice(0, 5);
+                this.topChartInstance = new Chart(topCtx, {
+                    type: 'bar',
+                    data: {
+                        labels: top5.map((p) => p.name.length > 18 ? p.name.slice(0, 18) + '…' : p.name),
+                        datasets: [{
+                            label: 'Terjual / Keluar',
+                            data: top5.map((p) => p.qty_out),
+                            backgroundColor: '#D97706',
+                            borderRadius: 6,
+                        }],
+                    },
+                    options: { animation: false, indexAxis: 'y', responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false } } },
+                });
+            }
         },
 
         async toggleStock(product, newStatus) {
